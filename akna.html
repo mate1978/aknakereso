@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aknakereső</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: linear-gradient(135deg, #1e1e2f, #2b2b45);
+            color: white;
+        }
+
+        h1 {
+            margin-top: 25px;
+            letter-spacing: 2px;
+        }
+
+        .game-container {
+            margin-top: 20px;
+            padding: 25px;
+            background: #2f2f4f;
+            border-radius: 20px;
+            box-shadow: 0 0 25px rgba(0,0,0,0.6);
+            border: 3px solid #4a4a7a;
+        }
+
+        #game {
+            display: grid;
+            grid-template-columns: repeat(10, 45px);
+            grid-template-rows: repeat(10, 45px);
+            gap: 4px;
+            margin-top: 20px;
+        }
+
+        .cell {
+            width: 45px;
+            height: 45px;
+            background: linear-gradient(145deg, #3b3b5f, #2a2a45);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 18px;
+            transition: all 0.15s ease;
+            user-select: none;
+        }
+
+        .cell:hover {
+            transform: scale(1.08);
+            background: #50507a;
+        }
+
+        .cell.revealed {
+            background: #dcdcff;
+            color: black;
+            cursor: default;
+            transform: scale(1);
+        }
+
+        .cell.mine {
+            background: radial-gradient(circle, #ff0000, #8b0000);
+            animation: explode 0.4s ease forwards;
+        }
+
+        @keyframes explode {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.5) rotate(10deg); }
+            100% { transform: scale(1); }
+        }
+
+        .controls {
+            margin-top: 10px;
+            display: flex;
+            justify-content: space-between;
+            gap: 20px;
+            font-size: 16px;
+        }
+
+        button {
+            padding: 10px 20px;
+            border-radius: 12px;
+            border: none;
+            background: linear-gradient(145deg, #6a6aff, #4c4cff);
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+            background: linear-gradient(145deg, #7a7aff, #5a5aff);
+        }
+
+        #message {
+            margin-top: 15px;
+            font-size: 24px;
+            font-weight: bold;
+            height: 30px;
+        }
+    </style>
+</head>
+<body>
+    <h1>AKNAKERESŐ</h1>
+
+    <div class="game-container">
+        <div class="controls">
+            <button onclick="initGame()">Új játék</button>
+            <div>⏱ <span id="timer">0</span> mp</div>
+            <div>💣 <span id="mineCounter">15</span></div>
+        </div>
+
+        <div id="message"></div>
+        <div id="game"></div>
+    </div>
+
+    <script>
+        const size = 10;
+        const mineCount = 15;
+        let board = [];
+        let gameOver = false;
+        let timerInterval = null;
+        let seconds = 0;
+        let flagsPlaced = 0;
+
+        function initGame() {
+            const game = document.getElementById('game');
+            game.innerHTML = '';
+            board = [];
+            gameOver = false;
+            seconds = 0;
+            flagsPlaced = 0;
+            document.getElementById('timer').textContent = 0;
+            document.getElementById('mineCounter').textContent = mineCount;
+            const messageEl = document.getElementById('message');
+            messageEl.textContent = '';
+
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                if (!gameOver) {
+                    seconds++;
+                    document.getElementById('timer').textContent = seconds;
+                }
+            }, 1000);
+
+            for (let y = 0; y < size; y++) {
+                board[y] = [];
+                for (let x = 0; x < size; x++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.dataset.x = x;
+                    cell.dataset.y = y;
+
+                    cell.addEventListener('click', handleClick);
+                    cell.addEventListener('dblclick', handleDoubleClick);
+                    cell.addEventListener('contextmenu', handleRightClick);
+
+                    game.appendChild(cell);
+                    board[y][x] = { mine: false, revealed: false, flagged: false, element: cell };
+                }
+            }
+
+            let minesPlaced = 0;
+            while (minesPlaced < mineCount) {
+                const x = Math.floor(Math.random() * size);
+                const y = Math.floor(Math.random() * size);
+                if (!board[y][x].mine) {
+                    board[y][x].mine = true;
+                    minesPlaced++;
+                }
+            }
+        }
+
+        function handleClick(e) {
+            if (gameOver) return;
+            const x = parseInt(e.target.dataset.x);
+            const y = parseInt(e.target.dataset.y);
+            const cell = board[y][x];
+
+            if (cell.flagged || cell.revealed) return;
+            revealCell(x, y);
+            checkWin();
+        }
+
+        function handleRightClick(e) {
+            e.preventDefault();
+            if (gameOver) return;
+
+            const x = parseInt(e.target.dataset.x);
+            const y = parseInt(e.target.dataset.y);
+            const cell = board[y][x];
+
+            if (cell.revealed) return;
+
+            cell.flagged = !cell.flagged;
+            flagsPlaced += cell.flagged ? 1 : -1;
+            cell.element.textContent = cell.flagged ? '🚩' : '';
+            document.getElementById('mineCounter').textContent = mineCount - flagsPlaced;
+        }
+
+        function handleDoubleClick(e) {
+            if (gameOver) return;
+
+            const x = parseInt(e.target.dataset.x);
+            const y = parseInt(e.target.dataset.y);
+            const cell = board[y][x];
+
+            if (!cell.revealed) return;
+
+            const number = countMines(x, y);
+            if (number === 0) return;
+
+            let flagCount = 0;
+
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    const nx = x + dx;
+                    const ny = y + dy;
+                    if (nx >= 0 && ny >= 0 && nx < size && ny < size) {
+                        if (board[ny][nx].flagged) flagCount++;
+                    }
+                }
+            }
+
+            if (flagCount === number) {
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        if (dx !== 0 || dy !== 0) {
+                            revealCell(x + dx, y + dy);
+                        }
+                    }
+                }
+                checkWin();
+            }
+        }
+
+        function revealCell(x, y) {
+            if (x < 0 || y < 0 || x >= size || y >= size) return;
+            const cell = board[y][x];
+            if (cell.revealed || cell.flagged) return;
+
+            cell.revealed = true;
+            cell.element.classList.add('revealed');
+
+            if (cell.mine) {
+                cell.element.classList.add('mine');
+                cell.element.textContent = '💥';
+                endGame(false);
+                return;
+            }
+
+            const count = countMines(x, y);
+            if (count > 0) {
+                cell.element.textContent = count;
+            } else {
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (let dx = -1; dx <= 1; dx++) {
+                        if (dx !== 0 || dy !== 0) {
+                            revealCell(x + dx, y + dy);
+                        }
+                    }
+                }
+            }
+        }
+
+        function countMines(x, y) {
+            let count = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    const nx = x + dx;
+                    const ny = y + dy;
+                    if (nx >= 0 && ny >= 0 && nx < size && ny < size) {
+                        if (board[ny][nx].mine) count++;
+                    }
+                }
+            }
+            return count;
+        }
+
+        function checkWin() {
+            let revealedCount = 0;
+            for (let y = 0; y < size; y++) {
+                for (let x = 0; x < size; x++) {
+                    if (board[y][x].revealed) revealedCount++;
+                }
+            }
+
+            if (revealedCount === size * size - mineCount) {
+                endGame(true);
+            }
+        }
+
+        function endGame(win) {
+            if (gameOver) return;
+            gameOver = true;
+            clearInterval(timerInterval);
+
+            for (let y = 0; y < size; y++) {
+                for (let x = 0; x < size; x++) {
+                    if (board[y][x].mine) {
+                        board[y][x].element.textContent = '💣';
+                        board[y][x].element.classList.add('revealed');
+                    }
+                }
+            }
+
+            const messageEl = document.getElementById('message');
+            if (win) {
+                messageEl.textContent = 'Nyertél köcsög';
+                messageEl.style.color = '#00ff88';
+            } else {
+                messageEl.textContent = 'Bukta van csicska';
+                messageEl.style.color = '#ff4444';
+            }
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
